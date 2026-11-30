@@ -16,4 +16,8 @@ class Crumble::Server::RequestContext
   def new_session_cookie_max_age
     nil
   end
+
+  def refreshed_session_cookie_max_age
+    cookie_consented? ? session_cookie_max_age : nil
+  end
 end

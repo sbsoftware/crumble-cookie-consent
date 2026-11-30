@@ -55,6 +55,22 @@ describe Crumble::Cookie::Consent do
       ctx.cookie_consent_chosen?.should be_false
       store.has_key?(ctx.session_id).should be_false
     end
+
+    it "keeps rolling refreshes browser-scoped before a choice and after denial" do
+      store = Crumble::Server::MemorySessionStore.new
+      initial = ConfiguredCookieRequestContext.new(session_store: store)
+      headers = request_headers_with_session(initial.session_id)
+      before_choice = ConfiguredCookieRequestContext.new(headers: headers, session_store: store)
+
+      before_choice.response.cookies[Crumble::Server::RequestContext::SESSION_COOKIE_NAME].max_age.should be_nil
+      store.has_key?(initial.session_id).should be_false
+
+      deny = ConfiguredCookieRequestContext.new(method: "POST", resource: Crumble::Cookie::Consent::DenyAction.uri_path, headers: headers, session_store: store)
+      Crumble::Cookie::Consent::DenyAction.handle(deny).should be_true
+      after_denial = ConfiguredCookieRequestContext.new(headers: headers, session_store: store)
+
+      after_denial.response.cookies[Crumble::Server::RequestContext::SESSION_COOKIE_NAME].max_age.should be_nil
+    end
   end
 
   describe Crumble::Cookie::Consent::BannerView do
@@ -152,6 +168,11 @@ describe Crumble::Cookie::Consent do
       promoted_cookie.samesite.should eq(HTTP::Cookie::SameSite::Strict)
       promoted_cookie.secure.should be_true
 
+      refreshed_ctx = ConfiguredCookieRequestContext.new(headers: headers, session_store: store)
+      refreshed_cookie = refreshed_ctx.response.cookies[Crumble::Server::RequestContext::SESSION_COOKIE_NAME]
+      refreshed_cookie.value.should eq(session_id.to_s)
+      refreshed_cookie.max_age.should eq(30.days)
+
       post_ctx.response.flush
       response_body.to_s.should contain(%(<turbo-stream action="replace"))
       response_body.to_s.should contain(%(targets="##{Crumble::Cookie::Consent::BannerView::Id}"))
@@ -191,7 +212,7 @@ describe Crumble::Cookie::Consent do
       store[session_id].__crumble_cookie_consented.should be_false
       post_ctx.cookie_consented?.should be_false
       post_ctx.cookie_consent_chosen?.should be_true
-      post_ctx.response.cookies[Crumble::Server::RequestContext::SESSION_COOKIE_NAME]?.should be_nil
+      post_ctx.response.cookies[Crumble::Server::RequestContext::SESSION_COOKIE_NAME].max_age.should be_nil
       Crumble::Cookie::Consent::BannerView.new(post_ctx).to_html.should be_empty
       post_ctx.response.flush
       response_body.to_s.should contain(%(targets="##{Crumble::Cookie::Consent::BannerView::Id}"))
@@ -210,7 +231,7 @@ describe Crumble::Cookie::Consent do
 
       ctx.response.status_code.should eq(403)
       store[session.id].__crumble_cookie_consented.should be_false
-      ctx.response.cookies[Crumble::Server::RequestContext::SESSION_COOKIE_NAME]?.should be_nil
+      ctx.response.cookies[Crumble::Server::RequestContext::SESSION_COOKIE_NAME].max_age.should be_nil
     end
   end
 

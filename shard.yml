@@ -12,6 +12,9 @@ dependencies:
   crababel:
     github: sbsoftware/crababel
     version: ">= 0.3.0"
+  crumble:
+    github: sbsoftware/crumble
+    version: ">= 0.35.1"
   hot-crumble:
     github: sbsoftware/hot-crumble
     version: ">= 0.5.1"
